@@ -1,5 +1,6 @@
 package com.technova.tagstudio.service;
 
+import jakarta.annotation.PostConstruct;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,12 +30,43 @@ public class EmailService {
     @Value("${app.password-reset-token-expiry-minutes:60}")
     private int resetTokenExpiryMinutes;
 
+    @Value("${app.mail.enabled:}")
+    private String mailEnabledConfig;
+
+    @Value("${spring.mail.host:localhost}")
+    private String mailHost;
+
+    @Value("${spring.mail.username:}")
+    private String mailUsername;
+
+    private boolean mailEnabled = false;
+
     @Value("${app.mail.log-verification-link:false}")
     private boolean logVerificationLink;
 
+    @PostConstruct
+    void initMailEnabled() {
+        if (mailEnabledConfig != null && !mailEnabledConfig.isBlank()) {
+            this.mailEnabled = Boolean.parseBoolean(mailEnabledConfig.trim());
+        } else {
+            boolean hasCustomHost = mailHost != null && !mailHost.isBlank() && !"localhost".equalsIgnoreCase(mailHost.trim());
+            boolean hasUsername = mailUsername != null && !mailUsername.isBlank();
+            this.mailEnabled = hasCustomHost || hasUsername;
+        }
+    }
+
+    public boolean isMailEnabled() {
+        return mailEnabled;
+    }
+
+    public boolean isLogVerificationLink() {
+        return logVerificationLink;
+    }
+
     /**
      * Sends an HTML verification email to the user.
-     * Verification links are never logged unless app.mail.log-verification-link=true is explicitly enabled for local development.
+     * Returns true only when email delivery actually succeeded via SMTP (or dev-only link logging is enabled).
+     * Plaintext verification links are never logged unless app.mail.log-verification-link=true is explicitly enabled for local development.
      */
     public boolean sendVerificationEmail(String recipientEmail, String recipientName, String plainToken) {
         String verificationUrl = baseUrl + "/verify-email?token=" + plainToken;
@@ -47,9 +79,10 @@ public class EmailService {
             logger.info("[EMAIL_SERVICE][DEV-ONLY] Verification link for {}: {}", recipientEmail, verificationUrl);
         }
 
-        if (mailSender == null) {
-            logger.warn("[EMAIL_SERVICE] JavaMailSender is not configured (mock delivery mode).");
-            return true;
+        if (!mailEnabled || mailSender == null) {
+            logger.warn("[EMAIL_SERVICE] SMTP delivery is disabled or not configured (app.mail.enabled={}). No external email sent to: {}",
+                    mailEnabled, recipientEmail);
+            return false;
         }
 
         try {
@@ -69,8 +102,7 @@ public class EmailService {
             if (logVerificationLink) {
                 logger.info("[EMAIL_SERVICE][DEV-ONLY] Fallback verification link for {}: {}", recipientEmail, verificationUrl);
             }
-            // In non-production or test setups where SMTP server is localhost, don't fail registration if SMTP is unreachable
-            return true;
+            return false;
         }
     }
 
@@ -88,9 +120,10 @@ public class EmailService {
             logger.info("[EMAIL_SERVICE][DEV-ONLY] Password reset link for {}: {}", recipientEmail, resetUrl);
         }
 
-        if (mailSender == null) {
-            logger.warn("[EMAIL_SERVICE] JavaMailSender is not configured (mock delivery mode).");
-            return true;
+        if (!mailEnabled || mailSender == null) {
+            logger.warn("[EMAIL_SERVICE] SMTP delivery is disabled or not configured (app.mail.enabled={}). No password reset email sent to: {}",
+                    mailEnabled, recipientEmail);
+            return false;
         }
 
         try {
@@ -110,7 +143,7 @@ public class EmailService {
             if (logVerificationLink) {
                 logger.info("[EMAIL_SERVICE][DEV-ONLY] Fallback password reset link for {}: {}", recipientEmail, resetUrl);
             }
-            return true;
+            return false;
         }
     }
 

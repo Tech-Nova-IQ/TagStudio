@@ -12,5 +12,7 @@ public interface AdminAuditLogRepository extends JpaRepository<AdminAuditLog, Lo
     List<AdminAuditLog> findAllByOrderByCreatedAtDesc();
 
     List<AdminAuditLog> findTop50ByOrderByCreatedAtDesc();
+
+    boolean existsByActionAndTargetUserEmailIgnoreCase(String action, String targetUserEmail);
 }
 

@@ -82,7 +82,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
 
     private int resolveLimit(String path) {
         if (path == null) return 0;
-        if (path.startsWith("/api/chat")) {
+        if ("/api/chat".equals(path)) {
             return chatLimitPerMinute;
         }
         if (path.startsWith("/api/auth/") && !path.equals("/api/auth/me") && !path.equals("/api/auth/logout")) {

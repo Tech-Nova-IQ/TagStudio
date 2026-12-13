@@ -1466,8 +1466,43 @@ document.addEventListener('DOMContentLoaded', ()=>{
   const chatInput = document.getElementById('chatInput');
   const chatSend = document.getElementById('chatSend');
   const chatMsgs = document.getElementById('chatMsgs');
+  const chatClear = document.getElementById('chatClear');
 
   let chatHistory = [];
+  let chatSessionEpoch = 0;
+  let activeChatAbortController = null;
+  let isStudioAiSending = false;
+
+  function clearStudioAiChat() {
+    chatSessionEpoch += 1;
+    if(activeChatAbortController) {
+      try { activeChatAbortController.abort(); } catch(_) {}
+      activeChatAbortController = null;
+    }
+    isStudioAiSending = false;
+    chatHistory = [];
+    if(chatMsgs) {
+      chatMsgs.textContent = '';
+      const welcomeDiv = document.createElement('div');
+      welcomeDiv.className = 'chatmsg bot';
+      const titleEl = document.createElement('strong');
+      titleEl.textContent = 'Studio AI';
+      welcomeDiv.appendChild(titleEl);
+      welcomeDiv.appendChild(document.createElement('br'));
+      welcomeDiv.appendChild(document.createTextNode('How can I help you?'));
+      chatMsgs.appendChild(welcomeDiv);
+      chatMsgs.scrollTop = 0;
+    }
+    if(chatInput) {
+      chatInput.disabled = false;
+      chatInput.value = '';
+      chatInput.focus();
+    }
+    if(chatSend) {
+      chatSend.disabled = false;
+    }
+    showToast('Chat cleared');
+  }
 
   function openStudioAi(initialText = '') {
     if(!chatWindow) return;
@@ -1493,14 +1528,15 @@ document.addEventListener('DOMContentLoaded', ()=>{
     return msg;
   }
 
-  let isStudioAiSending = false;
-
   async function sendStudioAiMessage() {
     if(isStudioAiSending) return;
     if(!chatInput || !chatSend) return;
     const text = chatInput.value.trim();
     if(!text) return;
 
+    const requestEpoch = chatSessionEpoch;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    activeChatAbortController = controller;
     isStudioAiSending = true;
 
     // Append user message
@@ -1517,11 +1553,20 @@ document.addEventListener('DOMContentLoaded', ()=>{
       const topic = cleanTopicString(currentTopic());
       const channel = currentChannelName();
       const selectedCategories = Array.from(activeCats);
+      const headers = { 'Content-Type': 'application/json' };
+      const csrfTokenMeta = document.querySelector('meta[name="_csrf"]');
+      const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
+      if(csrfTokenMeta && csrfHeaderMeta && csrfTokenMeta.content && csrfHeaderMeta.content) {
+        headers[csrfHeaderMeta.content] = csrfTokenMeta.content;
+      }
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel, topic, selectedCategories, messages: chatHistory })
+        headers,
+        body: JSON.stringify({ channel, topic, selectedCategories, messages: chatHistory }),
+        signal: controller ? controller.signal : undefined
       });
+
+      if(requestEpoch !== chatSessionEpoch) return;
 
       if(loadingEl && loadingEl.parentNode) {
         loadingEl.parentNode.removeChild(loadingEl);
@@ -1529,6 +1574,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
 
       if(!res.ok) throw new Error('Network error');
       const data = await res.json();
+
+      if(requestEpoch !== chatSessionEpoch) return;
 
       if(data.error) {
         appendChatMsg('bot', data.error, false, true);
@@ -1568,11 +1615,16 @@ document.addEventListener('DOMContentLoaded', ()=>{
         chatHistory.push({ role: 'assistant', content: data.reply });
       }
     } catch(err) {
+      if(requestEpoch !== chatSessionEpoch) return;
       if(loadingEl && loadingEl.parentNode) {
         loadingEl.parentNode.removeChild(loadingEl);
       }
       appendChatMsg('bot', 'Studio AI could not connect. Please try again.', false, true);
     } finally {
+      if(activeChatAbortController === controller) {
+        activeChatAbortController = null;
+      }
+      if(requestEpoch !== chatSessionEpoch) return;
       isStudioAiSending = false;
       chatInput.disabled = false;
       chatSend.disabled = false;
@@ -1595,6 +1647,13 @@ document.addEventListener('DOMContentLoaded', ()=>{
     chatClose.addEventListener('click', (e) => {
       e.stopPropagation();
       closeStudioAi();
+    });
+  }
+
+  if(chatClear) {
+    chatClear.addEventListener('click', (e) => {
+      e.stopPropagation();
+      clearStudioAiChat();
     });
   }
 

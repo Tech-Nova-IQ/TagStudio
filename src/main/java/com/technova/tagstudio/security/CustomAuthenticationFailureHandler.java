@@ -26,15 +26,18 @@ public class CustomAuthenticationFailureHandler implements AuthenticationFailure
                                         HttpServletResponse response,
                                         AuthenticationException exception) throws IOException {
         String errorMessage;
+        Throwable cause = exception.getCause();
 
         if (exception instanceof DisabledException) {
             errorMessage = exception.getMessage();
-        } else if (exception instanceof LockedException) {
+        } else if (cause instanceof DisabledException) {
+            errorMessage = cause.getMessage();
+        } else if (exception instanceof LockedException || cause instanceof LockedException) {
             errorMessage = "Your account has been locked. Please contact support.";
         } else if (exception instanceof BadCredentialsException || exception instanceof UsernameNotFoundException) {
             errorMessage = "Invalid email address or password.";
         } else {
-            errorMessage = "Authentication failed: " + exception.getMessage();
+            errorMessage = "Authentication failed. Please check your credentials and try again.";
         }
 
         logger.warn("[AUTH] Authentication failure: {}", errorMessage);

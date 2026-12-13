@@ -16,7 +16,12 @@ public class ChatRequestDTO {
     @Size(max = 20, message = "Cannot select more than 20 categories")
     private List<String> selectedCategories;
 
+    private Long conversationId;
+
     public ChatRequestDTO() {}
+
+    public Long getConversationId() { return conversationId; }
+    public void setConversationId(Long conversationId) { this.conversationId = conversationId; }
 
     public List<ChatMessageDTO> getMessages() {
         return messages;

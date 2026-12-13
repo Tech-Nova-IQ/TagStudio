@@ -445,4 +445,85 @@ public class ChatServiceTest {
         assertTrue(optimized.contains("#AzureRepos"));
         assertTrue(optimized.contains("#BuildValidation"));
     }
+
+    @Test
+    public void testRegistryKeyProcessLookupParsesWithinDeadlineAndDestroysHungProcess() throws Exception {
+        // 1. Normal completion within deadline parses the key value cleanly
+        Process normalProc = org.mockito.Mockito.mock(Process.class);
+        byte[] regOutput = ("\r\nHKEY_CURRENT_USER\\Environment\r\n"
+                + "    GEMINI_API_KEY    REG_SZ    AIzaSy_PARSED_KEY_OK\r\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        org.mockito.Mockito.when(normalProc.getInputStream()).thenReturn(new java.io.ByteArrayInputStream(regOutput));
+        org.mockito.Mockito.when(normalProc.waitFor(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(true);
+        org.mockito.Mockito.when(normalProc.isAlive()).thenReturn(false);
+
+        String parsed = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                chatService, "readKeyFromProcess", normalProc, 1000L);
+        assertEquals("AIzaSy_PARSED_KEY_OK", parsed);
+
+        // 2. Hung process whose stdout blocks and never exits is forcibly destroyed within the single deadline
+        java.io.PipedOutputStream pipeOut = new java.io.PipedOutputStream();
+        java.io.PipedInputStream blockingIn = new java.io.PipedInputStream(pipeOut);
+        Process hungProc = org.mockito.Mockito.mock(Process.class);
+        org.mockito.Mockito.when(hungProc.getInputStream()).thenReturn(blockingIn);
+        org.mockito.Mockito.when(hungProc.isAlive()).thenReturn(true);
+        org.mockito.Mockito.when(hungProc.waitFor(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> {
+                    Thread.sleep(60);
+                    return false;
+                });
+        org.mockito.Mockito.when(hungProc.destroyForcibly()).thenAnswer(inv -> {
+            try { pipeOut.close(); } catch (Exception ignored) {}
+            return hungProc;
+        });
+
+        long startMs = System.currentTimeMillis();
+        String timedOut = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                chatService, "readKeyFromProcess", hungProc, 100L);
+        long elapsedMs = System.currentTimeMillis() - startMs;
+
+        assertNull(timedOut);
+        assertTrue(elapsedMs < 1500L, "Hung registry lookup must return promptly after deadline");
+        org.mockito.Mockito.verify(hungProc, org.mockito.Mockito.atLeastOnce()).destroyForcibly();
+    }
+
+    @Test
+    public void testWindowsRegistryKeyLookupRetriesAfterCooldownAndCachesSuccess() {
+        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger(0);
+        java.util.concurrent.atomic.AtomicReference<String> nextReturn = new java.util.concurrent.atomic.AtomicReference<>(null);
+
+        ChatService customService = new ChatService() {
+            @Override
+            protected String readWindowsRegistryApiKey() {
+                calls.incrementAndGet();
+                return nextReturn.get();
+            }
+        };
+        org.springframework.test.util.ReflectionTestUtils.setField(customService, "configuredApiKey", "");
+        org.springframework.test.util.ReflectionTestUtils.setField(customService, "registryRetryCooldownNanos", 50_000_000_000L);
+
+        // Skip assertion if real GEMINI_API_KEY env var is set in process environment (env takes precedence before registry)
+        String envKey = System.getenv("GEMINI_API_KEY");
+        if (envKey == null || envKey.isBlank()) {
+            // 1. Transient failure -> returns null and sets cooldown (not permanent)
+            assertNull(org.springframework.test.util.ReflectionTestUtils.invokeMethod(customService, "resolveApiKey"));
+            assertEquals(1, calls.get());
+
+            // 2. Within cooldown -> does not hammer registry
+            assertNull(org.springframework.test.util.ReflectionTestUtils.invokeMethod(customService, "resolveApiKey"));
+            assertEquals(1, calls.get());
+
+            // 3. After cooldown expires and registry recovers -> retries and caches key
+            org.springframework.test.util.ReflectionTestUtils.setField(customService, "nextRegistryRetryAtNanos", System.nanoTime() - 1L);
+            nextReturn.set("AIzaSy_RECOVERED_KEY_777");
+            assertEquals("AIzaSy_RECOVERED_KEY_777",
+                    org.springframework.test.util.ReflectionTestUtils.invokeMethod(customService, "resolveApiKey"));
+            assertEquals(2, calls.get());
+
+            // 4. Subsequent lookups use cached key without invoking registry again
+            assertEquals("AIzaSy_RECOVERED_KEY_777",
+                    org.springframework.test.util.ReflectionTestUtils.invokeMethod(customService, "resolveApiKey"));
+            assertEquals(2, calls.get());
+        }
+    }
 }

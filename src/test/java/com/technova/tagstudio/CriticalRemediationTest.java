@@ -263,16 +263,16 @@ public class CriticalRemediationTest {
     @Test
     public void testC3_GeminiModelConfigurableAndDefaultsToValidModel() throws Exception {
         String mainProps = Files.readString(Path.of("src/main/resources/application.properties"));
-        assertTrue(mainProps.contains("gemini.model=${GEMINI_MODEL:gemini-2.5-flash}"),
-                "gemini.model must be env-configurable and default to gemini-2.5-flash");
+        assertTrue(mainProps.contains("gemini.model=${GEMINI_MODEL:gemini-3.5-flash-lite}"),
+                "gemini.model must be env-configurable and default to gemini-3.5-flash-lite");
         assertFalse(mainProps.contains("gemini-3.8-flash"),
                 "Invalid gemini-3.8-flash model must be removed from application.properties");
 
         List<ChatMessageDTO> messages = List.of(new ChatMessageDTO("user", "Write a title"));
 
         String defaultBody = chatService.buildRequestBody(messages, "Docker", "TechNova IQ", List.of("devops"));
-        assertTrue(defaultBody.contains("\"model\":\"gemini-2.5-flash\""),
-                "ChatService request body must use valid default model gemini-2.5-flash, got: " + defaultBody);
+        assertTrue(defaultBody.contains("\"model\":\"gemini-3.5-flash-lite\""),
+                "ChatService request body must use valid default model gemini-3.5-flash-lite, got: " + defaultBody);
 
         ChatService customModelService = new ChatService();
         ReflectionTestUtils.setField(customModelService, "model", "gemini-2.5-pro");

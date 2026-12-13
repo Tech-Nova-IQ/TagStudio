@@ -82,8 +82,12 @@ public class AuthService {
         // Generate and store verification token hash
         String plainToken = createAndSaveVerificationToken(savedUser);
 
-        // Send confirmation email
-        emailService.sendVerificationEmail(savedUser.getEmail(), savedUser.getFullName(), plainToken);
+        // Send confirmation email; if live SMTP was enabled and failed without dev link logging,
+        // remove the undelivered token so the user can retry resending immediately without a 2-minute lockout.
+        boolean delivered = emailService.sendVerificationEmail(savedUser.getEmail(), savedUser.getFullName(), plainToken);
+        if (emailService.isMailEnabled() && !delivered && !emailService.isLogVerificationLink()) {
+            tokenRepository.findTopByUserOrderByCreatedAtDesc(savedUser).ifPresent(tokenRepository::delete);
+        }
 
         return savedUser;
     }
@@ -152,6 +156,12 @@ public class AuthService {
             return new ResendResult(false, "This account is currently " + user.getAccountStatus().name().toLowerCase() + ". Please contact an administrator.");
         }
 
+        // If SMTP is not configured and dev link logging is off, inform user honestly instead of trapping them in a 2-minute cooldown
+        if (!emailService.isMailEnabled() && !emailService.isLogVerificationLink()) {
+            return new ResendResult(false,
+                    "Email delivery is not configured on this server (MAIL_ENABLED=false). Please configure SMTP settings or ask an administrator to activate your account from the Admin Dashboard.");
+        }
+
         // Rate limiting check: check if a token was created in the last 2 minutes
         Optional<EmailVerificationToken> latestToken = tokenRepository.findTopByUserOrderByCreatedAtDesc(user);
         if (latestToken.isPresent() && latestToken.get().getCreatedAt().isAfter(LocalDateTime.now().minusMinutes(2))) {
@@ -159,9 +169,19 @@ public class AuthService {
         }
 
         String plainToken = createAndSaveVerificationToken(user);
-        emailService.sendVerificationEmail(user.getEmail(), user.getFullName(), plainToken);
+        boolean delivered = emailService.sendVerificationEmail(user.getEmail(), user.getFullName(), plainToken);
+        if (!delivered && emailService.isMailEnabled() && !emailService.isLogVerificationLink()) {
+            // Do not trap user in cooldown if SMTP delivery failed and no fallback link was logged
+            tokenRepository.findTopByUserOrderByCreatedAtDesc(user).ifPresent(tokenRepository::delete);
+            return new ResendResult(false,
+                    "Unable to reach the mail server to send your verification email right now. Please try again shortly or contact an administrator.");
+        }
 
         logger.info("[AUTH] New verification email dispatched for user id={} email={}", user.getId(), user.getEmail());
+        if (!delivered && emailService.isLogVerificationLink()) {
+            return new ResendResult(true,
+                    "Development mode: email delivery failed or SMTP is disabled. Check the server console log for your verification link.");
+        }
         return new ResendResult(true, "A fresh verification link has been sent to your email address. Please check your inbox.");
     }
 
@@ -196,8 +216,14 @@ public class AuthService {
         String tokenHash = hashToken(plainToken);
         LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(resetTokenExpiryMinutes);
 
-        resetTokenRepository.save(new PasswordResetToken(user, tokenHash, expiresAt));
-        emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), plainToken);
+        PasswordResetToken savedResetToken = resetTokenRepository.save(new PasswordResetToken(user, tokenHash, expiresAt));
+        boolean delivered = emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), plainToken);
+        if (emailService.isMailEnabled() && !delivered && !emailService.isLogVerificationLink()) {
+            resetTokenRepository.delete(savedResetToken);
+            logger.warn("[AUTH] Password reset SMTP delivery failed for user id={}; cleared token so user can retry", user.getId());
+            return new ResendResult(false,
+                    "Unable to reach the mail server to send password reset instructions right now. Please try again shortly.");
+        }
         logger.info("[AUTH] Password reset token issued for user id={}", user.getId());
 
         return new ResendResult(true, genericMessage);

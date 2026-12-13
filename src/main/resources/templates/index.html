@@ -5,9 +5,11 @@
     <title>TechNova Tag Studio — Hashtag, Keyword &amp; Metadata Console</title>
     <meta name="theme-color" content="#131921">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
+    <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
     
     <!-- External CSS -->
-    <link rel="stylesheet" th:href="@{/css/style.css(v=25)}" href="../static/css/style.css">
+    <link rel="stylesheet" th:href="@{/css/style.css(v=26)}" href="../static/css/style.css">
     
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -35,7 +37,7 @@
             <a th:href="@{/dashboard}" style="color:#ffffff;text-decoration:none;font-size:13px;font-weight:600;padding:6px 12px;border-radius:4px;background:rgba(255,255,255,0.1);">Dashboard</a>
             <a sec:authorize="hasAuthority('ROLE_ADMIN')" th:href="@{/admin/dashboard}" style="color:var(--primary-text);text-decoration:none;font-size:13px;font-weight:700;padding:6px 12px;border-radius:4px;background:var(--primary);">🛡️ Admin</a>
             <form th:action="@{/logout}" method="post" style="display:inline;margin:0;">
-                <button type="submit" style="color:#94a3b8;background:transparent;border:1px solid #3a4553;border-radius:4px;padding:5px 10px;font-size:12px;cursor:pointer;">Sign Out</button>
+                <button type="submit" class="nav-signout">Sign Out</button>
             </form>
         </div>
 
@@ -124,7 +126,10 @@
                 Studio AI<div class="sub">How can I help you?</div>
             </div>
         </div>
-        <button class="chatclose" id="chatClose" title="Close">✕</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+            <button class="chatclose" id="chatClear" title="Clear chat" style="font-size:12px;border:1px solid rgba(255,255,255,0.35);border-radius:4px;padding:2px 8px;">Clear</button>
+            <button class="chatclose" id="chatClose" title="Close">✕</button>
+        </div>
     </div>
     <div class="chatmsgs" id="chatMsgs">
         <div class="chatmsg bot"><strong>Studio AI</strong><br>How can I help you?</div>
@@ -136,6 +141,6 @@
 </div>
 
 <!-- External JavaScript -->
-<script th:src="@{/js/app.js(v=25)}" src="../static/js/app.js"></script>
+<script th:src="@{/js/app.js(v=28)}" src="../static/js/app.js"></script>
 </body>
 </html>

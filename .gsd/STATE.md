@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-13T00:34:00+05:30
+updated: 2026-12-13T22:25:00+05:30
 ---
 
 # Project State
@@ -14,7 +14,28 @@ updated: 2026-12-13T00:34:00+05:30
 - **Phase 5 Status:** ✅ COMPLETE
 - **Phase 6 Status:** ✅ COMPLETE
 - **Phase 7 Status:** ✅ COMPLETE
+- **Phase 8 Status:** ✅ COMPLETE
+- **Phase 9 Status:** ✅ COMPLETE
 - **Entire Project Finalized:** NO
+
+## Phase 9 Completion Summary
+
+Phase 9 (**Studio AI Full SQL Server Persistence, User Isolation & Verified Backup**) has been implemented and verified at the phase level:
+
+1. **Additive SQL Server Persistence (`V3__studio_ai_persistence.sql`)**: Added `dbo.studio_ai_conversations`, `dbo.studio_ai_messages`, `dbo.studio_ai_feedback`, and `dbo.studio_ai_audit_logs` alongside existing `V1` and `V2` tables in `TechNovaTagStudio` (Flyway version `3`, Hibernate `ddl-auto=validate` passed across all 10 JPA entities).
+2. **User-Isolated Conversation & Feedback APIs**: Added `StudioAiPersistenceService` and `StudioAiConversationApiController` (`/api/chat/conversations`, `/api/chat/conversations/{id}/messages`, `DELETE /api/chat/conversations/{id}`, `POST /api/chat/messages/{messageId}/feedback`, `GET /api/chat/audit-logs`) with strict per-user ownership isolation (`403` on cross-user access), CSRF protection, and clean cascade deletion on `AdminService.deleteUser`.
+3. **Refreshed & Test-Restored SQL Server Backup**: Updated `database/backup/TechNovaTagStudio.sql` (V1+V2+V3 DDL, zero secrets) and regenerated `database/backup/TechNovaTagStudio.bak` (`8,376,320` bytes, `1,010` pages), verified with `RESTORE VERIFYONLY WITH CHECKSUM` and 10/10 table parity on temporary `TechNovaTagStudio_RestoreTest` (`27/27` embedded `3072`-dim chunks, `0` orphans; temp DB cleaned up).
+4. **Testing & Documentation**: **63/63 automated tests passed (`BUILD SUCCESS`)** on isolated H2; completed all 7 `docs/studio-ai/STUDIO_AI_*.md` documentation guides. `TagGeneratorService.java` and `data/tagstudio.mv.db` remained 100% untouched.
+
+## Phase 8 Completion Summary
+
+Phase 8 (**Studio AI – YouTube SEO Expert and AI Creator Assistant**) has been implemented and verified at the phase level:
+
+1. **YouTube SEO Expert & AI Creator Assistant**: Added `IntentClassifierService` (8 creator/SEO intents), upgraded `ChatService` system instructions with official-vs-general SEO attribution, anti-fabrication guardrails, configurable `gemini.max-tokens` (`1024`), and prompt/role injection allowlisting (`user`/`assistant`).
+2. **SQL Server 2022 + Gemini Embeddings RAG**: Added Flyway `V2__studio_ai_knowledge_base.sql` (`dbo.knowledge_documents`, `dbo.knowledge_chunks`), 7 curated YouTube SEO Markdown guides covering all 14 domains, `TextChunker`, `GeminiEmbeddingService` (`gemini-embedding-001`, 3072-dim normalized vectors), `KnowledgeIngestionService`, and hybrid cosine+lexical `KnowledgeRetrievalService` (with offline lexical fallback and per-document diversity).
+3. **Admin Knowledge Base API**: Added `/api/admin/knowledge/**` (`ROLE_ADMIN` + CSRF + validation + `AdminAuditLog`) allowing runtime knowledge updates without source code edits.
+4. **Read-Only Existing Feature Integration**: Added `CreatorAssistantService` delegating read-only to frozen `TagGeneratorService` and `YoutubeActivityService` when metadata/topic assistance is requested.
+5. **Empirical Verification**: **60/60 automated tests passed (`BUILD SUCCESS`)** on isolated H2; live SQL Server 2022 applied `V2`, seeded `7` docs / `27/27` embedded `3072`-dim chunks, and verified grounded Studio AI responses with `intent` and `sources`. `TagGeneratorService.java` remained 100% untouched.
 
 ## Phase 7 Completion Summary
 
@@ -88,11 +109,17 @@ Phase 3 (**YouTube Description Formatting & Shorts Compatibility**) has been ful
 | 5 | Secure Authentication, Email Verification & Role-Based Admin Panel | ✅ COMPLETE |
 | 6 | Critical Code Review Remediation (C1–C7) | ✅ COMPLETE |
 | 7 | SQL Server Integration, REST API Architecture, Complete Data Migration & Backup | ✅ COMPLETE |
+| 8 | Studio AI – YouTube SEO Expert and AI Creator Assistant | ✅ COMPLETE |
+| 9 | Studio AI Full SQL Server Persistence, User Isolation & Verified Backup | ✅ COMPLETE |
 
 ## Active Decisions
 
 | Decision | Choice | Made | Affects |
 |----------|--------|------|---------|
+| Studio AI SQL Server Persistence | Additive Flyway `V3` (`studio_ai_conversations`, `studio_ai_messages`, `studio_ai_feedback`, `studio_ai_audit_logs`) reusing `V2` `knowledge_documents`/`knowledge_chunks` with strict `user_id` ownership checks | Phase 9 | `StudioAiPersistenceService`, `ChatService`, `V3` |
+| Studio AI RAG Vector Storage | Store L2-normalized `gemini-embedding-001` vectors (`NVARCHAR(MAX)`) in SQL Server 2022 (`V2__studio_ai_knowledge_base.sql`) with in-JVM cosine similarity + lexical fallback (zero extra vector DB) | Phase 8 | `Knowledge*`, `GeminiEmbeddingService`, `V2` |
+| Gemini Chat & Embedding Models | Env-configurable `GEMINI_MODEL` (default `gemini-3.5-flash-lite`) and `GEMINI_EMBEDDING_MODEL` (default `gemini-embedding-001`) | Phase 8 | `application.properties`, `ChatService`, `GeminiEmbeddingService` |
+| Prompt Injection & Role Hardening | Strictly allowlist `user`/`assistant` roles and isolate RAG/workspace context in XML-style delimiters | Phase 8 | `ChatService` |
 | Primary Runtime Database | Microsoft SQL Server 2022 (`TechNovaTagStudio`) via `mssql-jdbc`, HikariCP, and Flyway (`ddl-auto=validate`); `h2` restricted strictly to `test` scope | Phase 7 | `pom.xml`, `application*.properties`, `db/migration` |
 | SQL Authentication Strategy | Least-privilege SQL Server login (`tagstudio_app`) configured via `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` (cloud-independent, never `sa`) | Phase 7 | SQL Server, Runtime Config |
 | REST API Security | JSON 401/403 responses under `/api/**`, CSRF on authenticated state-changing APIs, per-IP `ApiRateLimitFilter`, DTO projections (`UserProfileDTO`) | Phase 7 | `SecurityConfig`, REST Controllers |

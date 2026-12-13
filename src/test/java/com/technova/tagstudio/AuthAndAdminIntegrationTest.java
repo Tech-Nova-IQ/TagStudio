@@ -277,4 +277,104 @@ public class AuthAndAdminIntegrationTest {
         // Verify audit logs exist
         assertTrue(auditLogRepository.count() >= 5, "Audit logs must record all administrative actions");
     }
+
+    @Test
+    @WithMockUser(username = "user@example.com", authorities = {"ROLE_USER"})
+    public void testAuthenticatedHomePageSignOutButtonAndLogoutFlow() throws Exception {
+        String html = mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertTrue(html.contains("class=\"nav-signout\""), "Sign Out button should use crisp .nav-signout styling");
+        assertTrue(html.contains("action=\"/logout\""), "Sign Out form should post to /logout");
+        assertTrue(html.contains("name=\"_csrf\""), "Sign Out form should include CSRF token");
+        assertFalse(html.contains("color:#94a3b8;background:transparent;border:1px solid #3a4553"),
+                "Sign Out button should no longer use dimmed/disabled-looking inline colors");
+
+        mockMvc.perform(post("/logout").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?logout=true"));
+    }
+
+    @Test
+    public void testResendVerificationPreservesTokenWhenDevFallbackLinkIsLogged() {
+        User pendingUser = userRepository.save(new User(
+                "Pending Dev User", "pending.dev@example.com",
+                passwordEncoder.encode("StrongPass#2026"), Role.ROLE_USER, AccountStatus.PENDING_VERIFICATION));
+
+        com.technova.tagstudio.service.EmailService emailSvc =
+                (com.technova.tagstudio.service.EmailService) org.springframework.test.util.ReflectionTestUtils.getField(authService, "emailService");
+        Boolean origMailEnabled = (Boolean) org.springframework.test.util.ReflectionTestUtils.getField(emailSvc, "mailEnabled");
+        Boolean origLogLink = (Boolean) org.springframework.test.util.ReflectionTestUtils.getField(emailSvc, "logVerificationLink");
+
+        try {
+            // Case 1: SMTP enabled + fails (no mailSender/unreachable) + dev fallback link logging enabled -> token MUST remain valid
+            org.springframework.test.util.ReflectionTestUtils.setField(emailSvc, "mailEnabled", true);
+            org.springframework.test.util.ReflectionTestUtils.setField(emailSvc, "logVerificationLink", true);
+
+            AuthService.ResendResult devRes = authService.resendVerificationEmail(pendingUser.getEmail());
+            assertTrue(devRes.success(), "Fallback dev link logging should return success");
+            assertTrue(tokenRepository.findTopByUserOrderByCreatedAtDesc(pendingUser).isPresent(),
+                    "Logged fallback verification link token must NOT be deleted");
+
+            // Reset tokens for Case 2: SMTP enabled + fails + dev fallback link logging disabled -> token deleted & error returned
+            tokenRepository.deleteByUser(pendingUser);
+            org.springframework.test.util.ReflectionTestUtils.setField(emailSvc, "mailEnabled", true);
+            org.springframework.test.util.ReflectionTestUtils.setField(emailSvc, "logVerificationLink", false);
+
+            AuthService.ResendResult errRes = authService.resendVerificationEmail(pendingUser.getEmail());
+            assertFalse(errRes.success(), "Failed SMTP delivery without link logging must return failure");
+            assertTrue(tokenRepository.findTopByUserOrderByCreatedAtDesc(pendingUser).isEmpty(),
+                    "Failed SMTP delivery without link logging must clean up token to avoid 2-minute cooldown trap");
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(emailSvc, "mailEnabled", origMailEnabled);
+            org.springframework.test.util.ReflectionTestUtils.setField(emailSvc, "logVerificationLink", origLogLink);
+        }
+    }
+
+    @Test
+    public void testEmailServiceAutoEnablesForUpgradedSmtpDeploymentsAndPasswordResetRetriesAfterSmtpError() {
+        com.technova.tagstudio.service.EmailService probe = new com.technova.tagstudio.service.EmailService();
+        // 1. Existing deployment upgrade: MAIL_ENABLED unset, custom SMTP host set -> auto-enables
+        org.springframework.test.util.ReflectionTestUtils.setField(probe, "mailEnabledConfig", "");
+        org.springframework.test.util.ReflectionTestUtils.setField(probe, "mailHost", "smtp.gmail.com");
+        org.springframework.test.util.ReflectionTestUtils.setField(probe, "mailUsername", "");
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(probe, "initMailEnabled");
+        assertTrue(probe.isMailEnabled(), "Upgraded SMTP deployment with custom MAIL_HOST must auto-enable mail");
+
+        // 2. Fresh local setup: MAIL_ENABLED unset, localhost host, blank username -> stays disabled
+        org.springframework.test.util.ReflectionTestUtils.setField(probe, "mailHost", "localhost");
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(probe, "initMailEnabled");
+        assertFalse(probe.isMailEnabled(), "Unconfigured localhost SMTP must default to disabled");
+
+        // 3. Explicit MAIL_ENABLED=false overrides custom SMTP host
+        org.springframework.test.util.ReflectionTestUtils.setField(probe, "mailEnabledConfig", "false");
+        org.springframework.test.util.ReflectionTestUtils.setField(probe, "mailHost", "smtp.gmail.com");
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(probe, "initMailEnabled");
+        assertFalse(probe.isMailEnabled(), "Explicit MAIL_ENABLED=false must override host detection");
+
+        // 4. Password reset SMTP failure when mailEnabled=true clears token so immediate retry is not locked out
+        User activeUser = userRepository.save(new User(
+                "Reset Retry User", "reset.retry@example.com",
+                passwordEncoder.encode("StrongPass#2026"), Role.ROLE_USER, AccountStatus.ACTIVE));
+        com.technova.tagstudio.service.EmailService emailSvc =
+                (com.technova.tagstudio.service.EmailService) org.springframework.test.util.ReflectionTestUtils.getField(authService, "emailService");
+        Boolean origMailEnabled = (Boolean) org.springframework.test.util.ReflectionTestUtils.getField(emailSvc, "mailEnabled");
+        Boolean origLogLink = (Boolean) org.springframework.test.util.ReflectionTestUtils.getField(emailSvc, "logVerificationLink");
+        try {
+            org.springframework.test.util.ReflectionTestUtils.setField(emailSvc, "mailEnabled", true);
+            org.springframework.test.util.ReflectionTestUtils.setField(emailSvc, "logVerificationLink", false);
+
+            AuthService.ResendResult first = authService.requestPasswordReset(activeUser.getEmail());
+            assertFalse(first.success(), "SMTP delivery failure during password reset must report failure");
+            AuthService.ResendResult immediateRetry = authService.requestPasswordReset(activeUser.getEmail());
+            assertFalse(immediateRetry.message().contains("2 minutes"),
+                    "Failed password reset delivery must not lock user into 2-minute cooldown");
+        } finally {
+            org.springframework.test.util.ReflectionTestUtils.setField(emailSvc, "mailEnabled", origMailEnabled);
+            org.springframework.test.util.ReflectionTestUtils.setField(emailSvc, "logVerificationLink", origLogLink);
+        }
+    }
 }

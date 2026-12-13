@@ -8,6 +8,9 @@ import com.technova.tagstudio.model.Role;
 import com.technova.tagstudio.model.User;
 import com.technova.tagstudio.repository.AdminAuditLogRepository;
 import com.technova.tagstudio.repository.PasswordResetTokenRepository;
+import com.technova.tagstudio.repository.StudioAiConversationRepository;
+import com.technova.tagstudio.repository.StudioAiFeedbackRepository;
+import com.technova.tagstudio.repository.StudioAiMessageRepository;
 import com.technova.tagstudio.repository.UserRepository;
 import com.technova.tagstudio.repository.VerificationTokenRepository;
 import org.slf4j.Logger;
@@ -28,15 +31,24 @@ public class AdminService {
     private final UserRepository userRepository;
     private final VerificationTokenRepository tokenRepository;
     private final PasswordResetTokenRepository resetTokenRepository;
+    private final StudioAiConversationRepository studioAiConversationRepository;
+    private final StudioAiMessageRepository studioAiMessageRepository;
+    private final StudioAiFeedbackRepository studioAiFeedbackRepository;
     private final AdminAuditLogRepository auditLogRepository;
 
     public AdminService(UserRepository userRepository,
                         VerificationTokenRepository tokenRepository,
                         PasswordResetTokenRepository resetTokenRepository,
+                        StudioAiConversationRepository studioAiConversationRepository,
+                        StudioAiMessageRepository studioAiMessageRepository,
+                        StudioAiFeedbackRepository studioAiFeedbackRepository,
                         AdminAuditLogRepository auditLogRepository) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.resetTokenRepository = resetTokenRepository;
+        this.studioAiConversationRepository = studioAiConversationRepository;
+        this.studioAiMessageRepository = studioAiMessageRepository;
+        this.studioAiFeedbackRepository = studioAiFeedbackRepository;
         this.auditLogRepository = auditLogRepository;
     }
 
@@ -153,9 +165,16 @@ public class AdminService {
             throw new IllegalArgumentException("Administrators cannot delete their own account from the admin dashboard.");
         }
 
-        // Delete associated tokens first
+        // Delete associated tokens and Studio AI user data first (respecting FK constraints across SQL Server & H2)
         tokenRepository.deleteByUser(target);
         resetTokenRepository.deleteByUser(target);
+        studioAiFeedbackRepository.deleteByUser(target);
+        studioAiConversationRepository.findByUserId(target.getId())
+                .forEach(c -> {
+                    studioAiFeedbackRepository.deleteByMessageConversationId(c.getId());
+                    studioAiMessageRepository.deleteByConversationId(c.getId());
+                });
+        studioAiConversationRepository.deleteByUser(target);
 
         // Record log before deleting user record
         logAction(admin, "USER_DELETE", target, "Permanently deleted user account " + target.getEmail());

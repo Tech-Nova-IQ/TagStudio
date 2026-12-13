@@ -142,7 +142,7 @@
       <!-- Admin link shown only if user is an administrator -->
       <a sec:authorize="hasAuthority('ROLE_ADMIN')" th:href="@{/admin/dashboard}" style="color:var(--primary);text-decoration:none;font-size:13px;font-weight:700;">Admin Panel 🛡️</a>
       <form th:action="@{/logout}" method="post" style="display:inline;margin:0;">
-        <button type="submit" class="btn-outline" style="color:#fff;border-color:#3a4553;">Sign Out</button>
+        <button type="submit" class="nav-signout">Sign Out</button>
       </form>
     </div>
   </div>
