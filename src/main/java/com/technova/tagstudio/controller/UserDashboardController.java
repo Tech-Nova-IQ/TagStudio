@@ -1,5 +1,6 @@
 package com.technova.tagstudio.controller;
 
+import com.technova.tagstudio.dto.UserProfileDTO;
 import com.technova.tagstudio.model.User;
 import com.technova.tagstudio.repository.UserRepository;
 import org.springframework.security.core.Authentication;
@@ -30,7 +31,7 @@ public class UserDashboardController {
             return "redirect:/login?error=User+not+found";
         }
 
-        model.addAttribute("user", user);
+        model.addAttribute("user", UserProfileDTO.fromUser(user));
         return "dashboard";
     }
 }

@@ -14,16 +14,21 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.regex.Pattern;
+
 @Component
 public class DataInitializer implements CommandLineRunner {
 
     private static final Logger logger = LoggerFactory.getLogger(DataInitializer.class);
+    private static final Pattern STRONG_PASSWORD_PATTERN = Pattern.compile(
+            "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^a-zA-Z0-9\\s]).{12,}$"
+    );
 
     private final UserRepository userRepository;
     private final AdminAuditLogRepository auditLogRepository;
     private final PasswordEncoder passwordEncoder;
 
-    @Value("${app.bootstrap.admin.enabled:true}")
+    @Value("${app.bootstrap.admin.enabled:false}")
     private boolean bootstrapEnabled;
 
     @Value("${app.bootstrap.admin.name:TechNova Administrator}")
@@ -32,7 +37,7 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${app.bootstrap.admin.email:admin@technovaiq.com}")
     private String adminEmail;
 
-    @Value("${app.bootstrap.admin.password:Admin@TechNova2026!}")
+    @Value("${app.bootstrap.admin.password:}")
     private String adminPassword;
 
     public DataInitializer(UserRepository userRepository,
@@ -63,6 +68,14 @@ public class DataInitializer implements CommandLineRunner {
             return;
         }
 
+        if (!isStrongPassword(adminPassword)) {
+            throw new IllegalStateException(
+                    "Administrator bootstrap is enabled, but app.bootstrap.admin.password (ADMIN_PASSWORD) " +
+                    "is missing or weak. Configure a strong password (minimum 12 characters with uppercase, " +
+                    "lowercase, digit, and special character)."
+            );
+        }
+
         // Initialize first administrator idempotently
         User admin = new User();
         admin.setFullName(adminName.trim());
@@ -86,5 +99,9 @@ public class DataInitializer implements CommandLineRunner {
                 "Primary administrator securely initialized via bootstrap configuration."
         );
         auditLogRepository.save(audit);
+    }
+
+    public static boolean isStrongPassword(String password) {
+        return password != null && STRONG_PASSWORD_PATTERN.matcher(password).matches();
     }
 }

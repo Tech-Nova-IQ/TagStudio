@@ -29,7 +29,7 @@ public class ChatService {
     @Value("${gemini.api.key:}")
     private String configuredApiKey;
 
-    @Value("${gemini.model:gemini-3.8-flash}")
+    @Value("${gemini.model:gemini-2.5-flash}")
     private String model;
 
     @Value("${gemini.api.url:https://generativelanguage.googleapis.com/v1beta/openai/chat/completions}")

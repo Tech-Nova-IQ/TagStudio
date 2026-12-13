@@ -118,8 +118,34 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     public String handleForgotPassword(@RequestParam("email") String email, Model model) {
-        model.addAttribute("successMessage", "If an active account exists for " + email + ", password reset instructions have been dispatched.");
+        AuthService.ResendResult result = authService.requestPasswordReset(email);
+        if (result.success()) {
+            model.addAttribute("successMessage", result.message());
+        } else {
+            model.addAttribute("errorMessage", result.message());
+        }
         return "forgot-password";
+    }
+
+    @GetMapping("/reset-password")
+    public String showResetPasswordForm(@RequestParam(value = "token", required = false) String token, Model model) {
+        model.addAttribute("token", token != null ? token : "");
+        return "reset-password";
+    }
+
+    @PostMapping("/reset-password")
+    public String handleResetPassword(@RequestParam("token") String token,
+                                      @RequestParam("newPassword") String newPassword,
+                                      @RequestParam("confirmPassword") String confirmPassword,
+                                      Model model) {
+        AuthService.VerificationResult result = authService.resetPassword(token, newPassword, confirmPassword);
+        if (result.success()) {
+            model.addAttribute("successMessage", result.message());
+        } else {
+            model.addAttribute("errorMessage", result.message());
+            model.addAttribute("token", token);
+        }
+        return "reset-password";
     }
 
     @GetMapping("/access-denied")

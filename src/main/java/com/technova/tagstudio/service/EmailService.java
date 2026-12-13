@@ -26,9 +26,15 @@ public class EmailService {
     @Value("${app.verification-token-expiry-hours:24}")
     private int tokenExpiryHours;
 
+    @Value("${app.password-reset-token-expiry-minutes:60}")
+    private int resetTokenExpiryMinutes;
+
+    @Value("${app.mail.log-verification-link:false}")
+    private boolean logVerificationLink;
+
     /**
      * Sends an HTML verification email to the user.
-     * In development/test or if SMTP is not configured, logs the verification link clearly so testing is frictionless.
+     * Verification links are never logged unless app.mail.log-verification-link=true is explicitly enabled for local development.
      */
     public boolean sendVerificationEmail(String recipientEmail, String recipientName, String plainToken) {
         String verificationUrl = baseUrl + "/verify-email?token=" + plainToken;
@@ -36,10 +42,13 @@ public class EmailService {
 
         String htmlBody = buildVerificationHtml(recipientName, recipientEmail, verificationUrl, tokenExpiryHours);
 
-        logger.info("[EMAIL_SERVICE] Preparing email to: {}, Verification Link: {}", recipientEmail, verificationUrl);
+        logger.info("[EMAIL_SERVICE] Preparing verification email for: {}", recipientEmail);
+        if (logVerificationLink) {
+            logger.info("[EMAIL_SERVICE][DEV-ONLY] Verification link for {}: {}", recipientEmail, verificationUrl);
+        }
 
         if (mailSender == null) {
-            logger.warn("[EMAIL_SERVICE] JavaMailSender is not configured. Email logged to console (mock delivery mode).");
+            logger.warn("[EMAIL_SERVICE] JavaMailSender is not configured (mock delivery mode).");
             return true;
         }
 
@@ -55,11 +64,66 @@ public class EmailService {
             logger.info("[EMAIL_SERVICE] Verification email successfully sent via SMTP to: {}", recipientEmail);
             return true;
         } catch (Exception e) {
-            logger.error("[EMAIL_SERVICE] Failed to send email via SMTP to: {} - Error: {}. Fallback verification URL: {}",
-                    recipientEmail, e.getMessage(), verificationUrl);
+            logger.error("[EMAIL_SERVICE] Failed to send email via SMTP to: {} - Error: {}",
+                    recipientEmail, e.getMessage());
+            if (logVerificationLink) {
+                logger.info("[EMAIL_SERVICE][DEV-ONLY] Fallback verification link for {}: {}", recipientEmail, verificationUrl);
+            }
             // In non-production or test setups where SMTP server is localhost, don't fail registration if SMTP is unreachable
             return true;
         }
+    }
+
+    /**
+     * Sends an HTML password reset email to the user.
+     * Plaintext reset links are never logged unless app.mail.log-verification-link=true is explicitly enabled for local development.
+     */
+    public boolean sendPasswordResetEmail(String recipientEmail, String recipientName, String plainToken) {
+        String resetUrl = baseUrl + "/reset-password?token=" + plainToken;
+        String subject = "Reset Your Password – TechNova Tag Studio";
+        String htmlBody = buildPasswordResetHtml(recipientName, recipientEmail, resetUrl, resetTokenExpiryMinutes);
+
+        logger.info("[EMAIL_SERVICE] Preparing password reset email for: {}", recipientEmail);
+        if (logVerificationLink) {
+            logger.info("[EMAIL_SERVICE][DEV-ONLY] Password reset link for {}: {}", recipientEmail, resetUrl);
+        }
+
+        if (mailSender == null) {
+            logger.warn("[EMAIL_SERVICE] JavaMailSender is not configured (mock delivery mode).");
+            return true;
+        }
+
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(mailFrom);
+            helper.setTo(recipientEmail);
+            helper.setSubject(subject);
+            helper.setText(htmlBody, true);
+
+            mailSender.send(message);
+            logger.info("[EMAIL_SERVICE] Password reset email successfully sent via SMTP to: {}", recipientEmail);
+            return true;
+        } catch (Exception e) {
+            logger.error("[EMAIL_SERVICE] Failed to send password reset email via SMTP to: {} - Error: {}",
+                    recipientEmail, e.getMessage());
+            if (logVerificationLink) {
+                logger.info("[EMAIL_SERVICE][DEV-ONLY] Fallback password reset link for {}: {}", recipientEmail, resetUrl);
+            }
+            return true;
+        }
+    }
+
+    private String buildPasswordResetHtml(String name, String email, String resetUrl, int expiryMinutes) {
+        String safeUrl = escapeHtml(resetUrl);
+        return "<!DOCTYPE html><html><head><meta charset='UTF-8'></head><body style='font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:24px;'>" +
+                "<div style='max-width:580px;margin:0 auto;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:32px;'>" +
+                "<h2 style='color:#38bdf8;margin-top:0;'>Password Reset Request</h2>" +
+                "<p>Hello " + escapeHtml(name) + ",</p>" +
+                "<p>A password reset was requested for <strong>" + escapeHtml(email) + "</strong>.</p>" +
+                "<p><a href='" + safeUrl + "' rel='noopener noreferrer' style='display:inline-block;background:#2563eb;color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;'>Reset Password</a></p>" +
+                "<p>This link expires in <strong>" + expiryMinutes + " minutes</strong>. If you did not request this, you can safely ignore this email.</p>" +
+                "</div></body></html>";
     }
 
     private String buildVerificationHtml(String name, String email, String verifyUrl, int expiryHours) {

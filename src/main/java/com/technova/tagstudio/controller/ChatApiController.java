@@ -3,6 +3,7 @@ package com.technova.tagstudio.controller;
 import com.technova.tagstudio.dto.ChatRequestDTO;
 import com.technova.tagstudio.dto.ChatResponseDTO;
 import com.technova.tagstudio.service.ChatService;
+import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -21,7 +22,7 @@ public class ChatApiController {
     }
 
     @PostMapping
-    public ResponseEntity<ChatResponseDTO> handleChat(@RequestBody ChatRequestDTO request) {
+    public ResponseEntity<ChatResponseDTO> handleChat(@Valid @RequestBody ChatRequestDTO request) {
         logger.info("REST chat request received");
         ChatResponseDTO response = chatService.processChat(request);
         return ResponseEntity.ok(response);

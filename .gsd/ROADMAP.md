@@ -1,14 +1,14 @@
 ---
 milestone: Studio AI Enhancement & Quality Fixes
 version: 1.5.0
-updated: 2026-11-14T22:58:00+05:30
+updated: 2026-12-13T00:34:00+05:30
 ---
 
 # Roadmap
 
 > **Milestone Status:** In Progress (OPEN)  
 > **Overall Project:** OPEN (Future Development Enabled)  
-> **Current Phase:** Phase 5 - Secure Authentication, Email Verification & Role-Based Admin Panel (Complete)  
+> **Current Phase:** Phase 7 - SQL Server Integration, REST API Architecture, Complete Data Migration & Backup (Complete)  
 
 ## Must-Haves (from SPEC)
 
@@ -74,6 +74,24 @@ updated: 2026-11-14T22:58:00+05:30
 
 ---
 
+### Phase 6: Critical Code Review Remediation (C1–C7)
+**Status:** ✅ Complete  
+**Objective:** Remediate all seven Critical findings (C1–C7) from `code_review_report.md` (test DB isolation, admin bootstrap secret hardening, `GlobalExceptionHandler` security propagation, verification token log redaction, valid configurable Gemini model default, Studio AI chat DOM XSS fix, and Prompt tab `cleanTopic` ReferenceError fix) while keeping `TagGeneratorService.java` strictly untouched.  
+
+**Plans:**
+- [x] Plan 6.1: Critical Code Review Remediation (C1–C7)
+
+---
+
+### Phase 7: SQL Server Integration, REST API Architecture, Complete Data Migration & Backup
+**Status:** ✅ Complete  
+**Objective:** Migrate TechNova Tag Studio from H2 to Microsoft SQL Server (`TechNovaTagStudio`) with Flyway schema management, complete validated H2 data migration, secure JSON REST APIs, genuine verified SQL Server `.sql` and `.bak` deliverables, and cloud-independent environment configuration while keeping `TagGeneratorService.java` strictly untouched.  
+
+**Plans:**
+- [x] Plan 7.1: SQL Server Integration, REST API Architecture, Complete Data Migration & Backup
+
+---
+
 ## Progress Summary
 
 | Phase | Status | Plans | Complete |
@@ -83,3 +101,5 @@ updated: 2026-11-14T22:58:00+05:30
 | 3 | ✅ Complete (Closed) | 1/1 | 100% |
 | 4 | ✅ Complete | 1/1 | 100% |
 | 5 | ✅ Complete | 1/1 | 100% |
+| 6 | ✅ Complete | 1/1 | 100% |
+| 7 | ✅ Complete | 1/1 | 100% |

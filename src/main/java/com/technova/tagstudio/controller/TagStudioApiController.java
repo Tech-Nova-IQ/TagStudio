@@ -4,6 +4,7 @@ import com.technova.tagstudio.dto.TagStudioRequestDTO;
 import com.technova.tagstudio.dto.TagStudioResponseDTO;
 import com.technova.tagstudio.model.TagCategory;
 import com.technova.tagstudio.service.TagGeneratorService;
+import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -26,7 +27,7 @@ public class TagStudioApiController {
     }
 
     @PostMapping("/generate")
-    public ResponseEntity<TagStudioResponseDTO> generateTags(@RequestBody TagStudioRequestDTO request) {
+    public ResponseEntity<TagStudioResponseDTO> generateTags(@Valid @RequestBody TagStudioRequestDTO request) {
         logger.info("REST request to generate tags for topic: {}", request.getVideoTopic());
         TagStudioResponseDTO response = tagGeneratorService.generateStudioData(request);
         return ResponseEntity.ok(response);

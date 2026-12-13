@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-13T00:55:00+05:30
+updated: 2026-12-13T00:34:00+05:30
 ---
 
 # Project State
@@ -12,7 +12,33 @@ updated: 2026-11-13T00:55:00+05:30
 - **Phase 3 Status:** ✅ COMPLETE (Closed)
 - **Phase 4 Status:** ✅ COMPLETE
 - **Phase 5 Status:** ✅ COMPLETE
+- **Phase 6 Status:** ✅ COMPLETE
+- **Phase 7 Status:** ✅ COMPLETE
 - **Entire Project Finalized:** NO
+
+## Phase 7 Completion Summary
+
+Phase 7 (**SQL Server Integration, REST API Architecture, Complete Data Migration & Backup**) has been implemented and verified at the phase level:
+
+1. **Primary SQL Server Runtime (`TechNovaTagStudio`)**: Added `mssql-jdbc` (`runtime`), moved `h2` strictly to `test` scope, configured HikariCP pooling, Flyway (`V1__init_schema.sql`), Hibernate `ddl-auto=validate`, and cloud-independent env vars (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`) across base/`dev`/`prod`/`test` profiles.
+2. **Least-Privilege SQL Login**: Provisioned dedicated SQL login `tagstudio_app` scoped strictly to `TechNovaTagStudio` (`db_datareader`, `db_datawriter`, `db_ddladmin`; never `sa`).
+3. **Validated Non-Destructive H2 Migration**: Migrated all actual H2 records (`users=1`, `email_verification_tokens=0`, `admin_audit_logs=1`) preserving PKs, FKs, BCrypt hashes, roles, statuses, and timestamps (`0` discrepancies); original `data/tagstudio.mv.db` kept 100% untouched.
+4. **Secure REST API Layer & Password Reset**: Added `AuthApiController`, `UserApiController`, `AdminApiController`, `PasswordResetToken` flow (`AuthService`, `EmailService`, `reset-password.html`), `UserProfileDTO`, `ApiRateLimitFilter`, JSON 401/403 API security handlers, and `@Valid` validation.
+5. **Verified Portable Backup Deliverables**: Generated `database/backup/TechNovaTagStudio.sql` (schema DDL, zero secrets) and genuine SQL Server 2022 full backup `database/backup/TechNovaTagStudio.bak` (`5,165,056` bytes), verified via `RESTORE VERIFYONLY WITH CHECKSUM` and a full test restore to `TechNovaTagStudio_RestoreTest` (`0` diffs; temp DB cleaned up).
+6. **Documentation & Verification**: Added `DATABASE_SETUP.md`, `DATABASE_MIGRATION.md`, `DATABASE_BACKUP_RESTORE.md`, and `REST_API_DOCUMENTATION.md`. Full isolated test suite passed **48/48 (`BUILD SUCCESS`)**; live SQL Server boot verified; `TagGeneratorService.java` remained 100% untouched.
+
+## Phase 6 Completion Summary
+
+Phase 6 (**Critical Code Review Remediation (C1–C7)**) has been implemented and verified at the phase level:
+
+1. **C7 — Isolated Test Database**: Added `src/test/resources/application.properties` using `jdbc:h2:mem:tagstudio-test` and cleaned up `AuthAndAdminIntegrationTest` so automated tests never touch `./data/tagstudio.mv.db`.
+2. **C6 — Secure Admin Bootstrap**: Disabled admin bootstrap by default (`BOOTSTRAP_ADMIN_ENABLED:false`), removed hardcoded `Admin@TechNova2026!` fallback, and enforced strong password validation (12+ chars with upper, lower, digit, and special character) failing fast when enabled without a strong password.
+3. **C5 — Spring Security Exception Propagation**: Updated `GlobalExceptionHandler` to re-throw `AccessDeniedException` and `AuthenticationException` so `@PreAuthorize` denials reach `CustomAccessDeniedHandler` (`/access-denied`) and unauthenticated requests redirect to `/login`.
+4. **C4 — Verification Token Log Redaction**: Removed unconditional verification URL logging from `EmailService` and gated it behind dev-only `app.mail.log-verification-link=${MAIL_LOG_VERIFICATION_LINK:false}`.
+5. **C3 — Valid Configurable Gemini Model**: Updated `gemini.model` to `${GEMINI_MODEL:gemini-2.5-flash}` in `application.properties` and `ChatService.java`.
+6. **C2 — Studio AI Chat DOM XSS Fix**: Replaced `innerHTML` chat rendering in `app.js` with safe DOM `textContent` and `white-space: pre-wrap`.
+7. **C1 — Prompt Tab `cleanTopic` Fix**: Passed `entry.topic` to `renderPromptContent` and defined `cleanTopic` before calling `optimizeDescriptionTemplate`.
+8. **Verification & Frozen File Rule**: 41/41 tests passed (`AuthAndAdminIntegrationTest` 10, `ChatServiceTest` 17, `CriticalRemediationTest` 14, `BUILD SUCCESS`). `TagGeneratorService.java` remained 100% untouched.
 
 ## Phase 5 Completion Summary
 
@@ -60,11 +86,22 @@ Phase 3 (**YouTube Description Formatting & Shorts Compatibility**) has been ful
 | 3 | YouTube Description Formatting & Shorts Compatibility | ✅ COMPLETE (CLOSED) |
 | 4 | YouTube Description SEO Quality Enhancement | ✅ COMPLETE |
 | 5 | Secure Authentication, Email Verification & Role-Based Admin Panel | ✅ COMPLETE |
+| 6 | Critical Code Review Remediation (C1–C7) | ✅ COMPLETE |
+| 7 | SQL Server Integration, REST API Architecture, Complete Data Migration & Backup | ✅ COMPLETE |
 
 ## Active Decisions
 
 | Decision | Choice | Made | Affects |
 |----------|--------|------|---------|
+| Primary Runtime Database | Microsoft SQL Server 2022 (`TechNovaTagStudio`) via `mssql-jdbc`, HikariCP, and Flyway (`ddl-auto=validate`); `h2` restricted strictly to `test` scope | Phase 7 | `pom.xml`, `application*.properties`, `db/migration` |
+| SQL Authentication Strategy | Least-privilege SQL Server login (`tagstudio_app`) configured via `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` (cloud-independent, never `sa`) | Phase 7 | SQL Server, Runtime Config |
+| REST API Security | JSON 401/403 responses under `/api/**`, CSRF on authenticated state-changing APIs, per-IP `ApiRateLimitFilter`, DTO projections (`UserProfileDTO`) | Phase 7 | `SecurityConfig`, REST Controllers |
+| Test Database Isolation | Enforce isolated in-memory H2 via `src/test/resources/application.properties` | Phase 6 | All test suites |
+| Admin Bootstrap Hardening | Disable bootstrap by default (`false`); remove hardcoded password fallback; require 12+ char strong `ADMIN_PASSWORD` when enabled | Phase 6 | `application.properties`, `DataInitializer` |
+| Security Exception Propagation | Re-throw `AccessDeniedException` and `AuthenticationException` in `GlobalExceptionHandler` | Phase 6 | `GlobalExceptionHandler`, `@PreAuthorize` |
+| Verification Token Redaction | Never log plaintext verification links unless dev-only `app.mail.log-verification-link=true` | Phase 6 | `EmailService`, `application.properties` |
+| Gemini Model Configuration | Replace invalid `gemini-3.8-flash` with env-configurable `${GEMINI_MODEL:gemini-2.5-flash}` | Phase 6 | `application.properties`, `ChatService` |
+| Safe Chat DOM Rendering | Render Studio AI replies via `textContent` + `white-space: pre-wrap` (zero `innerHTML`) | Phase 6 | `app.js` |
 | CodeRabbit & GSD Integration | Configure root `.coderabbit.yaml` enforcing GSD protocol, frozen `TagGeneratorService.java`, BCrypt & role-based security, and Shorts formatting | Current | PR reviews & VS Code |
 | Role-Based Access Control | Enforce `ROLE_ADMIN` and `ROLE_USER` via Spring Security 6 `SecurityFilterChain` | Phase 5 | Entire application |
 | Verification Token Security | Store only SHA-256 hashes of single-use verification tokens in database | Phase 5 | `AuthService`, DB |

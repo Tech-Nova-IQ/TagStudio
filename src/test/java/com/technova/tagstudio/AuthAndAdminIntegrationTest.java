@@ -13,6 +13,7 @@ import com.technova.tagstudio.service.AuthService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -53,16 +54,31 @@ public class AuthAndAdminIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Value("${spring.datasource.url}")
+    private String datasourceUrl;
+
+    @Value("${app.bootstrap.admin.password}")
+    private String bootstrapAdminPassword;
+
     @BeforeEach
-    @org.springframework.transaction.annotation.Transactional
     public void setup() {
-        // Clean up test non-admin users
+        // Clean up test non-admin users and audit logs inside isolated in-memory test DB
         userRepository.findAll().forEach(u -> {
             if (!"admin@technovaiq.com".equalsIgnoreCase(u.getEmail())) {
                 tokenRepository.deleteByUser(u);
                 userRepository.delete(u);
             }
         });
+        auditLogRepository.deleteAll();
+    }
+
+    @Test
+    public void testDatabaseIsIsolatedInMemory() {
+        assertNotNull(datasourceUrl, "Datasource URL must be configured");
+        assertTrue(datasourceUrl.startsWith("jdbc:h2:mem:"),
+                "Tests must run against an isolated in-memory H2 database, got: " + datasourceUrl);
+        assertFalse(datasourceUrl.contains("jdbc:h2:file:"),
+                "Tests must never connect to the persistent file-based H2 database");
     }
 
     @Test
@@ -73,7 +89,8 @@ public class AuthAndAdminIntegrationTest {
         assertEquals(Role.ROLE_ADMIN, admin.getRole(), "Bootstrap user must have ROLE_ADMIN");
         assertEquals(AccountStatus.ACTIVE, admin.getAccountStatus(), "Bootstrap user must be ACTIVE");
         assertTrue(admin.isEmailVerified(), "Bootstrap user must be email verified");
-        assertTrue(passwordEncoder.matches("Admin@TechNova2026!", admin.getPasswordHash()), "Bootstrap password must match");
+        assertTrue(passwordEncoder.matches(bootstrapAdminPassword, admin.getPasswordHash()),
+                "Bootstrap password must match configured test password");
     }
 
     @Test

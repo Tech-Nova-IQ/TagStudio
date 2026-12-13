@@ -7,6 +7,7 @@ import com.technova.tagstudio.model.AdminAuditLog;
 import com.technova.tagstudio.model.Role;
 import com.technova.tagstudio.model.User;
 import com.technova.tagstudio.repository.AdminAuditLogRepository;
+import com.technova.tagstudio.repository.PasswordResetTokenRepository;
 import com.technova.tagstudio.repository.UserRepository;
 import com.technova.tagstudio.repository.VerificationTokenRepository;
 import org.slf4j.Logger;
@@ -26,13 +27,16 @@ public class AdminService {
 
     private final UserRepository userRepository;
     private final VerificationTokenRepository tokenRepository;
+    private final PasswordResetTokenRepository resetTokenRepository;
     private final AdminAuditLogRepository auditLogRepository;
 
     public AdminService(UserRepository userRepository,
                         VerificationTokenRepository tokenRepository,
+                        PasswordResetTokenRepository resetTokenRepository,
                         AdminAuditLogRepository auditLogRepository) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
+        this.resetTokenRepository = resetTokenRepository;
         this.auditLogRepository = auditLogRepository;
     }
 
@@ -151,6 +155,7 @@ public class AdminService {
 
         // Delete associated tokens first
         tokenRepository.deleteByUser(target);
+        resetTokenRepository.deleteByUser(target);
 
         // Record log before deleting user record
         logAction(admin, "USER_DELETE", target, "Permanently deleted user account " + target.getEmail());

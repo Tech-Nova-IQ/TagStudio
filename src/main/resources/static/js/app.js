@@ -523,16 +523,17 @@ function renderPromptHistory(){
     entryCard.appendChild(header);
 
     const contentContainer = document.createElement('div');
-    renderPromptContent(entry.data, contentContainer, entry.id);
+    renderPromptContent(entry.data, contentContainer, entry.id, entry.topic);
     entryCard.appendChild(contentContainer);
 
     container.appendChild(entryCard);
   });
 }
 
-function renderPromptContent(data, container, entryId){
+function renderPromptContent(data, container, entryId, topic){
   if(!container || !data) return;
 
+  const cleanTopic = topic || cleanTopicString(data.videoTopic || '');
   const meta = data.metadata;
   const cats = (data.categories || []).filter(c => activeCats.has(c.key));
 
@@ -1485,11 +1486,8 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if(!chatMsgs) return null;
     const msg = document.createElement('div');
     msg.className = `chatmsg ${role}${isError ? ' err' : ''}${isLoading ? ' loading' : ''}`;
-    if(isHtml) {
-      msg.innerHTML = content;
-    } else {
-      msg.textContent = content;
-    }
+    msg.style.whiteSpace = 'pre-wrap';
+    msg.textContent = content;
     chatMsgs.appendChild(msg);
     chatMsgs.scrollTop = chatMsgs.scrollHeight;
     return msg;
@@ -1537,14 +1535,34 @@ document.addEventListener('DOMContentLoaded', ()=>{
       } else if(data.reply) {
         const botMsgDiv = document.createElement('div');
         botMsgDiv.className = 'chatmsg bot';
-        botMsgDiv.innerHTML = `<div class="chatmsg-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><strong>Studio AI</strong><button class="copybtn chat-copy-btn">copy</button></div><div>${data.reply.replace(/\n/g, '<br>')}</div>`;
-        const copyBtn = botMsgDiv.querySelector('.chat-copy-btn');
-        if(copyBtn) {
-          copyBtn.onclick = (e) => {
-            e.stopPropagation();
-            safeCopy(formatYouTubeDescription(data.reply), 'Description copied');
-          };
-        }
+
+        const msgHead = document.createElement('div');
+        msgHead.className = 'chatmsg-head';
+        msgHead.style.display = 'flex';
+        msgHead.style.justifyContent = 'space-between';
+        msgHead.style.alignItems = 'center';
+        msgHead.style.marginBottom = '6px';
+
+        const senderLabel = document.createElement('strong');
+        senderLabel.textContent = 'Studio AI';
+
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'copybtn chat-copy-btn';
+        copyBtn.textContent = 'copy';
+        copyBtn.onclick = (e) => {
+          e.stopPropagation();
+          safeCopy(formatYouTubeDescription(data.reply), 'Description copied');
+        };
+
+        msgHead.appendChild(senderLabel);
+        msgHead.appendChild(copyBtn);
+
+        const msgBody = document.createElement('div');
+        msgBody.style.whiteSpace = 'pre-wrap';
+        msgBody.textContent = data.reply;
+
+        botMsgDiv.appendChild(msgHead);
+        botMsgDiv.appendChild(msgBody);
         chatMsgs.appendChild(botMsgDiv);
         chatMsgs.scrollTop = chatMsgs.scrollHeight;
         chatHistory.push({ role: 'assistant', content: data.reply });

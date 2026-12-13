@@ -1,11 +1,19 @@
 package com.technova.tagstudio.dto;
 
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public class TagStudioRequestDTO {
+    @Size(max = 120, message = "Channel name cannot exceed 120 characters")
     private String channelName;
+
+    @Size(max = 300, message = "Video topic cannot exceed 300 characters")
     private String videoTopic;
+
+    @Size(max = 20, message = "Cannot select more than 20 categories")
     private List<String> selectedCategories;
+
+    @Size(max = 4000, message = "Prompt cannot exceed 4000 characters")
     private String prompt;
 
     public TagStudioRequestDTO() {}

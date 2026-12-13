@@ -3,8 +3,10 @@ package com.technova.tagstudio.service;
 import com.technova.tagstudio.dto.RegisterRequestDTO;
 import com.technova.tagstudio.model.AccountStatus;
 import com.technova.tagstudio.model.EmailVerificationToken;
+import com.technova.tagstudio.model.PasswordResetToken;
 import com.technova.tagstudio.model.Role;
 import com.technova.tagstudio.model.User;
+import com.technova.tagstudio.repository.PasswordResetTokenRepository;
 import com.technova.tagstudio.repository.UserRepository;
 import com.technova.tagstudio.repository.VerificationTokenRepository;
 import org.slf4j.Logger;
@@ -30,6 +32,7 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final VerificationTokenRepository tokenRepository;
+    private final PasswordResetTokenRepository resetTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final SecureRandom secureRandom = new SecureRandom();
@@ -37,12 +40,17 @@ public class AuthService {
     @Value("${app.verification-token-expiry-hours:24}")
     private int tokenExpiryHours;
 
+    @Value("${app.password-reset-token-expiry-minutes:60}")
+    private int resetTokenExpiryMinutes;
+
     public AuthService(UserRepository userRepository,
                        VerificationTokenRepository tokenRepository,
+                       PasswordResetTokenRepository resetTokenRepository,
                        PasswordEncoder passwordEncoder,
                        EmailService emailService) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
+        this.resetTokenRepository = resetTokenRepository;
         this.passwordEncoder = passwordEncoder;
         this.emailService = emailService;
     }
@@ -155,6 +163,87 @@ public class AuthService {
 
         logger.info("[AUTH] New verification email dispatched for user id={} email={}", user.getId(), user.getEmail());
         return new ResendResult(true, "A fresh verification link has been sent to your email address. Please check your inbox.");
+    }
+
+    @Transactional
+    public ResendResult requestPasswordReset(String email) {
+        if (email == null || email.trim().isEmpty()) {
+            return new ResendResult(false, "Please provide a valid email address.");
+        }
+
+        String normalizedEmail = email.trim().toLowerCase();
+        Optional<User> userOpt = userRepository.findByEmailIgnoreCase(normalizedEmail);
+
+        // Account enumeration safe message regardless of existence or status
+        String genericMessage = "If an active account exists for that email, password reset instructions have been dispatched.";
+        if (userOpt.isEmpty()) {
+            return new ResendResult(true, genericMessage);
+        }
+
+        User user = userOpt.get();
+        if (user.getAccountStatus() != AccountStatus.ACTIVE) {
+            return new ResendResult(true, genericMessage);
+        }
+
+        Optional<PasswordResetToken> latestToken = resetTokenRepository.findTopByUserOrderByCreatedAtDesc(user);
+        if (latestToken.isPresent() && latestToken.get().getCreatedAt().isAfter(LocalDateTime.now().minusMinutes(2))) {
+            return new ResendResult(false, "Please wait at least 2 minutes between password reset requests.");
+        }
+
+        byte[] randomBytes = new byte[32];
+        secureRandom.nextBytes(randomBytes);
+        String plainToken = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+        String tokenHash = hashToken(plainToken);
+        LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(resetTokenExpiryMinutes);
+
+        resetTokenRepository.save(new PasswordResetToken(user, tokenHash, expiresAt));
+        emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), plainToken);
+        logger.info("[AUTH] Password reset token issued for user id={}", user.getId());
+
+        return new ResendResult(true, genericMessage);
+    }
+
+    @Transactional
+    public VerificationResult resetPassword(String plainToken, String newPassword, String confirmPassword) {
+        if (plainToken == null || plainToken.trim().isEmpty()) {
+            return new VerificationResult(false, "Password reset token is required.", null);
+        }
+        if (newPassword == null || !newPassword.equals(confirmPassword)) {
+            return new VerificationResult(false, "Passwords do not match.", null);
+        }
+        if (!newPassword.matches("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%*?&~#^()_+=-]).{8,64}$")) {
+            return new VerificationResult(false,
+                    "Password must be 8-64 characters and include uppercase, lowercase, digit, and special character.", null);
+        }
+
+        String tokenHash = hashToken(plainToken.trim());
+        Optional<PasswordResetToken> tokenOpt = resetTokenRepository.findByTokenHash(tokenHash);
+        if (tokenOpt.isEmpty()) {
+            return new VerificationResult(false, "Invalid or unrecognized password reset link.", null);
+        }
+
+        PasswordResetToken resetToken = tokenOpt.get();
+        if (resetToken.isUsed()) {
+            return new VerificationResult(false, "This password reset link has already been used.", null);
+        }
+        if (resetToken.isExpired()) {
+            return new VerificationResult(false, "This password reset link has expired. Please request a new one.", null);
+        }
+
+        User user = resetToken.getUser();
+        if (user.getAccountStatus() == AccountStatus.DISABLED || user.getAccountStatus() == AccountStatus.LOCKED) {
+            return new VerificationResult(false, "This account cannot be reset while disabled or locked.", null);
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setUpdatedAt(LocalDateTime.now());
+        userRepository.save(user);
+
+        resetToken.setUsedAt(LocalDateTime.now());
+        resetTokenRepository.save(resetToken);
+
+        logger.info("[AUTH] Password successfully reset for user id={}", user.getId());
+        return new VerificationResult(true, "Your password has been reset successfully. You may now log in.", user);
     }
 
     private String createAndSaveVerificationToken(User user) {

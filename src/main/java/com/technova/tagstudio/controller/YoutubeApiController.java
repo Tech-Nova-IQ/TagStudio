@@ -21,7 +21,10 @@ public class YoutubeApiController {
 
     @GetMapping("/activity")
     public ResponseEntity<YoutubeActivityDTO> getYoutubeActivity(@RequestParam("q") String query) {
-        logger.info("REST request for YouTube activity query: {}", query);
+        if (query == null || query.trim().isEmpty()) {
+            return ResponseEntity.badRequest().body(youtubeActivityService.getActivityForQuery(""));
+        }
+        logger.info("REST request for YouTube activity query received");
         YoutubeActivityDTO activity = youtubeActivityService.getActivityForQuery(query);
         return ResponseEntity.ok(activity);
     }
